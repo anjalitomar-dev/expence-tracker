@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense Manager</title>
+<style>
+:root{--bg:#fff8f3;--card:#fff;--text:#3d2c1e;--muted:#9a8478;--primary:#8b593e;--income:#2e7d32;--expense:#e74c3c;--border:#e5d3b7;--shadow:0 2px 8px rgba(0,0,0,.08)}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1511;--card:#2a211b;--text:#f3e6da;--muted:#b09a8b;--primary:#d29a78;--border:#443529;--shadow:0 2px 8px rgba(0,0,0,.4)}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:16px;padding:18px;box-shadow:var(--shadow);margin-bottom:14px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 12px}
+input,select,button{font:inherit;border-radius:10px;border:1px solid var(--border);padding:11px 12px;background:var(--card);color:var(--text);width:100%}
+button{cursor:pointer;background:var(--primary);color:#fff;border:0;font-weight:600}
+button.ghost{background:transparent;color:var(--primary);border:1px solid var(--primary);width:auto;padding:7px 12px;font-size:14px}
+button.del{background:transparent;color:var(--expense);width:auto;padding:4px 8px;font-size:18px}
+.stack>*{margin-bottom:10px}.row{display:flex;gap:10px}.row>*{flex:1}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.balance{background:var(--primary);color:#fff}.balance .big{font-size:34px;font-weight:700;margin:4px 0 12px}
+.split{display:flex;gap:10px}.split div{flex:1;background:rgba(255,255,255,.15);border-radius:12px;padding:10px}
+.split small{opacity:.85;display:block}.split b{font-size:17px}
+.seg{display:flex;gap:8px}.seg button{background:var(--card);color:var(--text);border:1px solid var(--border)}
+.seg button.on.expense{background:var(--expense);color:#fff;border-color:var(--expense)}
+.seg button.on.income{background:var(--income);color:#fff;border-color:var(--income)}
+.tx{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.tx:last-child{border:0}.tx .info{flex:1;min-width:0}.tx .cat{font-weight:600}
+.tx .sub{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt.income{color:var(--income);font-weight:700}.amt.expense{color:var(--expense);font-weight:700}
+.bar{margin:8px 0}.bar .lbl{display:flex;justify-content:space-between;font-size:14px}
+.bar .track{height:8px;background:var(--border);border-radius:6px;overflow:hidden;margin-top:3px}
+.bar .fill{height:100%;background:var(--primary)}
+.err{background:#fdecea;color:#b3261e;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px}
+.muted{color:var(--muted);text-align:center;padding:14px 0}
+a{color:var(--primary);cursor:pointer;font-weight:600}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- AUTH -->
+<div id="auth" class="hidden">
+  <div class="card stack" style="margin-top:40px">
+    <h1 id="authTitle">Welcome Back!</h1>
+    <div id="authErr" class="err hidden"></div>
+    <input id="email" type="email" placeholder="Enter email" autocomplete="email">
+    <input id="password" type="password" placeholder="Enter password" autocomplete="current-password">
+    <button id="authBtn">Sign In</button>
+    <div class="muted" style="padding:4px 0"><span id="authSwitchTxt">Don't have an account?</span> <a id="authSwitch">Sign Up</a></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <div class="top"><div><h1>Expense Manager</h1><small id="who" class="muted" style="padding:0"></small></div><button id="logout" class="ghost">Sign out</button></div>
+
+  <div class="card balance">
+    <div>Current balance</div>
+    <div class="big" id="balance">₹0</div>
+    <div class="split">
+      <div><small>Income</small><b id="income">₹0</b></div>
+      <div><small>Expenses</small><b id="expense">₹0</b></div>
+    </div>
+  </div>
+
+  <div class="card stack">
+    <h2>Add transaction</h2>
+    <div id="formErr" class="err hidden"></div>
+    <div class="seg">
+      <button type="button" id="tExpense" class="on expense">Expense</button>
+      <button type="button" id="tIncome">Income</button>
+    </div>
+    <input id="amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Amount (₹)">
+    <div class="row"><select id="category"></select><select id="account"></select></div>
+    <input id="note" type="text" maxlength="200" placeholder="Note (optional)">
+    <input id="date" type="date">
+    <button id="addBtn">Add</button>
+  </div>
+
+  <div class="card">
+    <h2>Spending by category</h2>
+    <div id="chart"></div>
+  </div>
+
+  <div class="card">
+    <h2>Transaction history</h2>
+    <div class="row" style="margin-bottom:8px">
+      <select id="fType"><option value="">All types</option><option value="expense">Expense</option><option value="income">Income</option></select>
+      <select id="fCat"><option value="">All categories</option></select>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem("em_token");
+let meta = null, type = "expense", mode = "login";
+
+const inr = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const show = (el, on) => el.classList.toggle("hidden", !on);
+const showErr = (el, msg) => { el.textContent = msg || ""; show(el, !!msg); };
+
+async function api(path, opts = {}) {
+  const res = await fetch("/api" + path, {
+    method: opts.method || "GET",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && token && !path.startsWith("/auth/login")) { logoutLocal(); }
+  if (!res.ok) throw new Error(data.message || "Something went wrong.");
+  return data;
+}
+
+/* ---------- auth ---------- */
+function setMode(m) {
+  mode = m; showErr($("authErr"), "");
+  $("authTitle").textContent = m === "login" ? "Welcome Back!" : "Create Account";
+  $("authBtn").textContent = m === "login" ? "Sign In" : "Sign Up";
+  $("authSwitchTxt").textContent = m === "login" ? "Don't have an account?" : "Already have an account?";
+  $("authSwitch").textContent = m === "login" ? "Sign Up" : "Sign In";
+  $("password").autocomplete = m === "login" ? "current-password" : "new-password";
+}
+$("authSwitch").onclick = () => setMode(mode === "login" ? "signup" : "login");
+$("authBtn").onclick = async () => {
+  try {
+    const d = await api(mode === "login" ? "/auth/login" : "/auth/signup", { method: "POST", body: { email: $("email").value, password: $("password").value } });
+    token = d.token; localStorage.setItem("em_token", token);
+    $("password").value = ""; start();
+  } catch (e) { showErr($("authErr"), e.message); }
+};
+$("password").addEventListener("keydown", (e) => e.key === "Enter" && $("authBtn").click());
+function logoutLocal() { token = null; localStorage.removeItem("em_token"); show($("app"), false); show($("auth"), true); setMode("login"); }
+$("logout").onclick = async () => { try { await api("/auth/logout", { method: "POST" }); } catch {} logoutLocal(); };
+
+/* ---------- add form ---------- */
+function fillCategories() {
+  const sel = $("category"); sel.replaceChildren();
+  for (const c of meta.categories[type]) sel.add(new Option(c, c));
+}
+function setType(t) {
+  type = t;
+  $("tExpense").className = t === "expense" ? "on expense" : "";
+  $("tIncome").className = t === "income" ? "on income" : "";
+  fillCategories();
+}
+$("tExpense").onclick = () => setType("expense");
+$("tIncome").onclick = () => setType("income");
+$("addBtn").onclick = async () => {
+  try {
+    await api("/transactions", { method: "POST", body: { type, amount: $("amount").value, category: $("category").value, account: $("account").value, note: $("note").value, date: $("date").value } });
+    $("amount").value = ""; $("note").value = ""; showErr($("formErr"), "");
+    refresh();
+  } catch (e) { showErr($("formErr"), e.message); }
+};
+$("fType").onchange = $("fCat").onchange = loadList;
+
+/* ---------- data ---------- */
+async function loadSummary() {
+  const s = await api("/transactions/summary");
+  $("balance").textContent = inr(s.balance);
+  $("income").textContent = inr(s.income);
+  $("expense").textContent = inr(s.expense);
+  const chart = $("chart"); chart.replaceChildren();
+  const entries = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) { chart.innerHTML = '<div class="muted">No expenses yet.</div>'; return; }
+  const max = entries[0][1];
+  for (const [cat, val] of entries) {
+    const bar = document.createElement("div"); bar.className = "bar";
+    const lbl = document.createElement("div"); lbl.className = "lbl";
+    const a = document.createElement("span"); a.textContent = cat;
+    const b = document.createElement("span"); b.textContent = inr(val);
+    lbl.append(a, b);
+    const track = document.createElement("div"); track.className = "track";
+    const fill = document.createElement("div"); fill.className = "fill"; fill.style.width = (val / max * 100) + "%";
+    track.append(fill); bar.append(lbl, track); chart.append(bar);
+  }
+}
+async function loadList() {
+  const q = new URLSearchParams();
+  if ($("fType").value) q.set("type", $("fType").value);
+  if ($("fCat").value) q.set("category", $("fCat").value);
+  const rows = await api("/transactions?" + q);
+  const list = $("list"); list.replaceChildren();
+  if (!rows.length) { list.innerHTML = '<div class="muted">No transactions found.</div>'; return; }
+  for (const t of rows) {
+    const el = document.createElement("div"); el.className = "tx";
+    const info = document.createElement("div"); info.className = "info";
+    const c = document.createElement("div"); c.className = "cat"; c.textContent = t.category;
+    const sub = document.createElement("div"); sub.className = "sub";
+    sub.textContent = [t.date, t.account, t.note].filter(Boolean).join(" · ");
+    info.append(c, sub);
+    const amt = document.createElement("div"); amt.className = "amt " + t.type;
+    amt.textContent = (t.type === "income" ? "+" : "-") + inr(t.amount);
+    const del = document.createElement("button"); del.className = "del"; del.title = "Delete"; del.textContent = "🗑";
+    del.onclick = async () => { if (confirm("Delete this transaction?")) { await api("/transactions/" + t.id, { method: "DELETE" }); refresh(); } };
+    el.append(info, amt, del); list.append(el);
+  }
+}
+const refresh = () => Promise.all([loadSummary(), loadList()]).catch(() => {});
+
+async function start() {
+  try {
+    if (!meta) meta = await api("/transactions/meta");
+    const me = await api("/auth/me");
+    $("who").textContent = me.user.email;
+  } catch { return; }
+  show($("auth"), false); show($("app"), true);
+  $("account").replaceChildren(...meta.accounts.map((a) => new Option(a, a)));
+  const all = [...new Set([...meta.categories.expense, ...meta.categories.income])];
+  $("fCat").replaceChildren(new Option("All categories", ""), ...all.map((c) => new Option(c, c)));
+  const d = new Date(); $("date").value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  setType("expense"); refresh();
+}
+
+if (token) start(); else { show($("auth"), true); setMode("login"); }
+if (token) setTimeout(() => { if ($("app").classList.contains("hidden")) logoutLocal(); }, 2500);
+</script>
+</body>
+</html>
